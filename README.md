@@ -11,17 +11,17 @@ HTTP Client (JSON)
        │
        ▼
 ┌─────────────────────┐
-│  AccountController  │  REST routing, payload validation & HTTP status semantics
+│  AccountController  │  REST routing, query params, payload checks & HTTP status codes
 └──────────┬──────────┘
            │ DTOs (CreateAccountRequest, UpdateAccountRequest, AccountResponse)
            ▼
 ┌─────────────────────┐
-│   AccountService    │  Business rules, normalization & Entity <-> DTO mapping
+│   AccountService    │  Business rules, duplicate email guard, normalization & mapping
 └──────────┬──────────┘
-           │ JPA Entity (AccountEntity)
+           │ Derived Query Methods + JpaRepository<AccountEntity, Long>
            ▼
 ┌─────────────────────┐
-│  AccountRepository  │  Spring Data JpaRepository<AccountEntity, Long>
+│  AccountRepository  │  Query derivation from entity field names & fail-fast validation
 └──────────┬──────────┘
            │ Hibernate ORM / JDBC (SQL logging enabled)
            ▼
@@ -37,6 +37,8 @@ HTTP Client (JSON)
 
 - **Strict Entity–DTO Separation:** Keeps JPA persistence state isolated from REST contracts to prevent internal field leakage and future lazy-loading serialization pitfalls.
 
+- **Derived Query Methods & Fail-Fast Validation:** Built query methods (`findByEmailIgnoreCase`, `existsByEmailIgnoreCase`, `findByActiveTrueAndBalancePaiseGreaterThanEqualOrderByBalancePaiseDesc`, `findByHolderNameContainingIgnoreCase`) mapped against `AccountEntity` Java fields, and verified Spring Data JPA's fail-fast startup validation (`PropertyReferenceException`) when a method name contains a field typo.
+
 - **Hibernate SQL Observability:** Configured with `spring.jpa.show-sql=true` and `hibernate.format_sql=true` to inspect `INSERT`, `SELECT`, `UPDATE` (dirty checking), and `DELETE` lifecycle queries directly in logs.
 
 ## Tech Stack
@@ -44,9 +46,9 @@ HTTP Client (JSON)
 
 - **Framework:** Spring Boot (Spring Web, Spring Data JPA / Hibernate)
 
-- **Database:** PostgreSQL 16 (Docker)
+- **Database:** PostgreSQL 18 (Docker)
 
-- **Build Tool:** Maven (./mvnw)
+- **Build Tool:** Maven (`./mvnw`)
 
 ## Project Structure
 ```text
@@ -110,6 +112,9 @@ docker run -d \
 | `POST` | `/api/accounts` | Create a new bank account | `CreateAccountRequest` | `201 Created` (`Location` header) / `400 Bad Request` |
 | `GET` | `/api/accounts` | Retrieve all accounts | — | `200 OK` |
 | `GET` | `/api/accounts/{id}` | Retrieve account by ID | — | `200 OK` / `404 Not Found` |
+| `GET` | `/api/accounts/by-email` | Case-insensitive lookup by email (`findByEmailIgnoreCase`) | `?email=...` | `200 OK` / `400 Bad Request` / `404 Not Found` |
+| `GET` | `/api/accounts/high-balance` | Active accounts with balance `>= minRupees`, sorted descending | `?minRupees=1000`  | `200 OK`  |
+| `GET` | `/api/accounts/search`  | Case-insensitive holder name substring search | `?name=...` | `200 OK` / `400 Bad Request` |
 | `PUT` | `/api/accounts/{id}` | Update account details & balance | `UpdateAccountRequest` | `200 OK` / `400 Bad Request` / `404 Not Found` |
 | `DELETE` | `/api/accounts/{id}` | Delete an account by ID | — | `204 No Content` / `404 Not Found` |
 
@@ -119,6 +124,20 @@ docker run -d \
 curl -i -X POST http://localhost:8080/api/accounts \
   -H "Content-Type: application/json" \
   -d '{"holderName":"John Doe","email":"john@example.com","initialDepositRupees":1500}'
+
+# Case-insensitive email lookup
+curl -i "http://localhost:8080/api/accounts/by-email?email=JOHN@EXAMPLE.COM"
+
+# Active accounts with balance >= 1000 rupees, sorted by balance DESC
+curl -i "http://localhost:8080/api/accounts/high-balance?minRupees=1000"
+
+# Case-insensitive holder name search
+curl -i "http://localhost:8080/api/accounts/search?name=john"
+
+# Duplicate email check (400 Bad Request)
+curl -i -X POST http://localhost:8080/api/accounts \
+  -H "Content-Type: application/json" \
+  -d '{"holderName":"John Doe","email":"john@example.com","initialDepositRupees":500}'
 
 # Fetch all accounts
 curl -i http://localhost:8080/api/accounts
@@ -136,19 +155,19 @@ curl -i -X DELETE http://localhost:8080/api/accounts/1
 ```
 
 ## Progressive Lab Roadmap
-[x] Step 1 — Setup & `@Entity` Mapping: Configured Dockerized PostgreSQL, Hibernate SQL logging, `AccountEntity` schema constraints, and DTO boundaries.
+- [x] **Step 1 — Setup &** `@Entity` **Mapping:** Configured Dockerized PostgreSQL, Hibernate SQL logging, `AccountEntity` schema constraints, and DTO boundaries.
 
-[x] Step 2 — `JpaRepository` & Full CRUD: Built `AccountService` and REST CRUD endpoints; verified `INSERT`, dirty-checking `UPDATE`, and `DELETE` SQL execution flows.
+- [x] **Step 2 —** `JpaRepository` **& Full CRUD:** Built `AccountService` and REST CRUD endpoints; verified `INSERT`, dirty-checking `UPDATE`, and `DELETE` SQL execution flows.
 
-[ ] Step 3 — Derived Query Methods: Query creation from method signatures (`findByEmailIgnoreCase`, `existsByEmail`, status & balance filters).
+- [x] **Step 3 — Derived Query Methods:** Implemented `findByEmailIgnoreCase`, `existsByEmailIgnoreCase`, `findByActiveTrueAndBalancePaiseGreaterThanEqualOrderByBalancePaiseDesc`, and `findByHolderNameContainingIgnoreCase`; verified generated SQL and fail-fast startup validation on invalid property names.
 
-[ ] Step 4 — Custom `@Query` (JPQL & Native SQL): Parameterized JPQL queries, native PostgreSQL reporting queries, and lightweight projections.
+- [ ] **Step 4 — Custom** `@Query` **(JPQL & Native SQL):** Parameterized JPQL queries, native PostgreSQL reporting queries, and lightweight projections.
 
-[ ] Step 5 — Entity Relationships (`@OneToMany` & `@ManyToOne`): Modeling `TransactionEntity` ledger entries with `FetchType.LAZY` and bidirectional consistency helpers.
+- [ ] **Step 5 — Entity Relationships (**`@OneToMany` **&** `@ManyToOne`**):** Modeling `TransactionEntity` ledger entries with `FetchType.LAZY` and bidirectional consistency helpers.
 
-[ ] Step 6 — `@Transactional` & Rollback Semantics: Atomic multi-step ledger transfers, `readOnly = true` optimizations, and unchecked exception rollback verification.
+- [ ] **Step 6 —** `@Transactional` **& Rollback Semantics:** Atomic multi-step ledger transfers, `readOnly = true` optimizations, and unchecked exception rollback verification.
 
-[ ] Step 7 — Lazy Loading & N+1 Query Optimization: Reproducing `1 + N` query bottlenecks in logs and resolving them with `JOIN FETCH`, `@EntityGraph`, and batch fetching.
+- [ ] **Step 7 — Lazy Loading & N+1 Query Optimization:** Reproducing `1 + N` query bottlenecks in logs and resolving them with `JOIN FETCH`, `@EntityGraph`, and batch fetching.
 
 ## License
 This project is licensed under the [MIT License](LICENSE).
