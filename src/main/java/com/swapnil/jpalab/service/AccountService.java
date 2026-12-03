@@ -21,6 +21,11 @@ public class AccountService {
     }
 
     public AccountResponse createAccount(CreateAccountRequest request){
+        String normalizedEmail = request.email().trim().toLowerCase();
+        if(accountRepository.existsByEmailIgnoreCase(normalizedEmail)){
+            throw new IllegalArgumentException("Account already exists for email: " + normalizedEmail);
+        }
+
         long initialPaise = Math.max(0L, request.initialDepositRupees()) * 100L;
         AccountEntity entity = new AccountEntity(
             request.holderName().trim(), 
@@ -42,6 +47,26 @@ public class AccountService {
     public Optional<AccountResponse> getAccountById(Long id){
         return accountRepository.findById(id)
                .map(AccountResponse::fromEntity);
+    }
+
+    public Optional<AccountResponse> findByEmail(String email){
+        return accountRepository.findByEmailIgnoreCase(email.trim())
+               .map(AccountResponse::fromEntity);
+    }
+
+    public List<AccountResponse> findHighBalanceActiveAccounts(long minBalanceRupees){
+        long minPaise = Math.max(0L, minBalanceRupees) * 100L;
+        return accountRepository
+               .findByActiveTrueAndBalancePaiseGreaterThanEqualOrderByBalancePaiseDesc(minPaise)
+               .stream()
+               .map(AccountResponse::fromEntity)
+               .toList();
+    }
+
+    public List<AccountResponse> searchByHolderName(String query){
+        return accountRepository.findByHolderNameContainingIgnoreCase(query.trim()).stream()
+               .map(AccountResponse::fromEntity)
+               .toList();
     }
 
     public Optional<AccountResponse> updateAccount(Long id, UpdateAccountRequest request){

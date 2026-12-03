@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.swapnil.jpalab.dto.AccountResponse;
@@ -28,15 +29,20 @@ public class AccountController {
     }
 
     @PostMapping
-    public ResponseEntity<AccountResponse> create(@RequestBody CreateAccountRequest request){
+    public ResponseEntity<?> create(@RequestBody CreateAccountRequest request){
         if(isInvalidCreate(request)){
             return ResponseEntity.badRequest().build();
         }
 
-        AccountResponse created = accountService
+        try {
+            AccountResponse created = accountService
                                   .createAccount(request);
-        return ResponseEntity.created(URI.create("/api/accounts/"+created.id()))
+            return ResponseEntity.created(URI.create("/api/accounts/"+created.id()))
                .body(created);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(ex.getMessage());
+        }
+       
     }
 
     @GetMapping 
@@ -49,6 +55,31 @@ public class AccountController {
         return accountService.getAccountById(id)
                .map(ResponseEntity::ok)
                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/by-email")
+    public ResponseEntity<AccountResponse> getByEmail(@RequestParam String email){
+        if(email == null || email.isBlank()){
+            return ResponseEntity.badRequest().build();
+        }
+
+        return accountService.findByEmail(email)
+               .map(ResponseEntity::ok)
+               .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/high-balance")
+    public ResponseEntity<List<AccountResponse>> getHighBalance(@RequestParam(defaultValue = "1000") long minRupees){
+        return ResponseEntity.ok(accountService.findHighBalanceActiveAccounts(minRupees));
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<List<AccountResponse>> searchByName(@RequestParam String name){
+        if(name == null || name.isBlank()){
+            return ResponseEntity.badRequest().build();
+        }
+
+        return ResponseEntity.ok(accountService.searchByHolderName(name));
     }
 
     @PutMapping("/{id}")
