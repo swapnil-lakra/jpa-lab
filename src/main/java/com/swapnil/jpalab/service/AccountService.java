@@ -69,6 +69,18 @@ public class AccountService {
                .toList();
     }
 
+    public List<AccountResponse> filterAccounts(Boolean active, Long minBalanceRupees){
+        Long minPaise = minBalanceRupees == null ? null : Math.max(0L, minBalanceRupees) * 100L;
+        return accountRepository.searchAccounts(active, minPaise).stream()
+                .map(AccountResponse::fromEntity)
+                .toList();
+    }
+
+    public long getTotalBalanceRupeesByStatus(boolean active){
+        long totalPaise = accountRepository.sumBalancePaiseByActiveNative(active);
+        return totalPaise / 100L;
+    }
+
     public Optional<AccountResponse> updateAccount(Long id, UpdateAccountRequest request){
         return accountRepository.findById(id)
                .map(existing -> {
