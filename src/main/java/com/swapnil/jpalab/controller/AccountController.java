@@ -2,6 +2,7 @@ package com.swapnil.jpalab.controller;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -80,6 +81,21 @@ public class AccountController {
         }
 
         return ResponseEntity.ok(accountService.searchByHolderName(name));
+    }
+
+    @GetMapping("/filter")
+    public ResponseEntity<List<AccountResponse>> filter(
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) Long minRupees){
+        return ResponseEntity.ok(accountService.filterAccounts(active, minRupees));
+    }
+
+    @GetMapping("/summary/total-balance")
+    public ResponseEntity<Map<String, Object>> totalBalance(@RequestParam(defaultValue = "true") boolean active){
+        long totalRupees = accountService.getTotalBalanceRupeesByStatus(active);
+        return ResponseEntity.ok(Map.of(
+            "active", active,
+            "totalBalanceRupees", totalRupees));
     }
 
     @PutMapping("/{id}")
