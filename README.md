@@ -4,7 +4,7 @@ A progressive, hands-on **Spring Data JPA & Hibernate** engineering lab backed b
 
 Instead of treating persistence as a black box, each milestone in this repository isolates a core JPA concept, verifies the exact Hibernate SQL output, and enforces clean Entity–DTO boundaries.
 
-## Current Architecture (Completed through Step 2)
+## Current Architecture (Completed through Step 4)
 
 ```text
 HTTP Client (JSON)
@@ -16,12 +16,12 @@ HTTP Client (JSON)
            │ DTOs (CreateAccountRequest, UpdateAccountRequest, AccountResponse)
            ▼
 ┌─────────────────────┐
-│   AccountService    │  Business rules, duplicate email guard, normalization & mapping
+│   AccountService    │  Business rules, duplicate email guard, normalization & DTO mapping
 └──────────┬──────────┘
-           │ Derived Query Methods + JpaRepository<AccountEntity, Long>
+           │ Derived Query Methods + JPQL & Native @Query + JpaRepository
            ▼
 ┌─────────────────────┐
-│  AccountRepository  │  Query derivation from entity field names & fail-fast validation
+│  AccountRepository  │  Query derivation, named-param JPQL, native SQL & fail-fast check
 └──────────┬──────────┘
            │ Hibernate ORM / JDBC (SQL logging enabled)
            ▼
@@ -39,7 +39,9 @@ HTTP Client (JSON)
 
 - **Derived Query Methods & Fail-Fast Validation:** Built query methods (`findByEmailIgnoreCase`, `existsByEmailIgnoreCase`, `findByActiveTrueAndBalancePaiseGreaterThanEqualOrderByBalancePaiseDesc`, `findByHolderNameContainingIgnoreCase`) mapped against `AccountEntity` Java fields, and verified Spring Data JPA's fail-fast startup validation (`PropertyReferenceException`) when a method name contains a field typo.
 
-- **Hibernate SQL Observability:** Configured with `spring.jpa.show-sql=true` and `hibernate.format_sql=true` to inspect `INSERT`, `SELECT`, `UPDATE` (dirty checking), and `DELETE` lifecycle queries directly in logs.
+- **Custom JPQL & Native PostgreSQL `@Query` :** Implemented named-parameter JPQL (`searchAccounts`) supporting optional nullable filters (`:active`, `:minBalancePaise`) and native PostgreSQL aggregation (`sumBalancePaiseByActiveNative`) using `COALESCE(SUM(balance_paise), 0)` to safely handle empty result sets.
+
+- **Hibernate SQL Observability:** Configured with `spring.jpa.show-sql=true` and `hibernate.format_sql=true` to inspect `INSERT`, `SELECT`, ( `WHERE`, `ORDER BY`, `UPPER(...) LIKE ...`, `COALESCE(SUM(...))`), dirty-checking `UPDATE`, and `DELETE` queries directly in logs.
 
 ## Tech Stack
 - **Language:** Java 21
@@ -115,6 +117,8 @@ docker run -d \
 | `GET` | `/api/accounts/by-email` | Case-insensitive lookup by email (`findByEmailIgnoreCase`) | `?email=...` | `200 OK` / `400 Bad Request` / `404 Not Found` |
 | `GET` | `/api/accounts/high-balance` | Active accounts with balance `>= minRupees`, sorted descending | `?minRupees=1000`  | `200 OK`  |
 | `GET` | `/api/accounts/search`  | Case-insensitive holder name substring search | `?name=...` | `200 OK` / `400 Bad Request` |
+| `GET` | `/api/accounts/filter` | Dynamic filter via JPQL (`searchAccounts`) with optional criteria | `?active=...&minRupees=...` | `200 OK` |
+| `GET` | `/api/accounts/summary/total-balance` | Total balance in rupees by active status via native SQL `SUM` + `COALESCE` | `?active=true` | `200 OK` |
 | `PUT` | `/api/accounts/{id}` | Update account details & balance | `UpdateAccountRequest` | `200 OK` / `400 Bad Request` / `404 Not Found` |
 | `DELETE` | `/api/accounts/{id}` | Delete an account by ID | — | `204 No Content` / `404 Not Found` |
 
@@ -133,6 +137,13 @@ curl -i "http://localhost:8080/api/accounts/high-balance?minRupees=1000"
 
 # Case-insensitive holder name search
 curl -i "http://localhost:8080/api/accounts/search?name=john"
+
+# Optional JPQL filter (with or without query parameters)
+curl -i "http://localhost:8080/api/accounts/filter?active=true&minRupees=500"
+curl -i "http://localhost:8080/api/accounts/filter"
+
+# Native SQL balance aggregation by account status
+curl -i "http://localhost:8080/api/accounts/summary/total-balance?active=true"
 
 # Duplicate email check (400 Bad Request)
 curl -i -X POST http://localhost:8080/api/accounts \
@@ -161,7 +172,7 @@ curl -i -X DELETE http://localhost:8080/api/accounts/1
 
 - [x] **Step 3 — Derived Query Methods:** Implemented `findByEmailIgnoreCase`, `existsByEmailIgnoreCase`, `findByActiveTrueAndBalancePaiseGreaterThanEqualOrderByBalancePaiseDesc`, and `findByHolderNameContainingIgnoreCase`; verified generated SQL and fail-fast startup validation on invalid property names.
 
-- [ ] **Step 4 — Custom** `@Query` **(JPQL & Native SQL):** Parameterized JPQL queries, native PostgreSQL reporting queries, and lightweight projections.
+- [x] **Step 4 — Custom** `@Query` **(JPQL & Native SQL):** Implemented named-parameter JPQL filtering (`searchAccounts`) and native PostgreSQL balance aggregation (`sumBalancePaiseByActiveNative` with `COALESCE`), exposed via `/filter` and `/summary/total-balance` endpoints.
 
 - [ ] **Step 5 — Entity Relationships (**`@OneToMany` **&** `@ManyToOne`**):** Modeling `TransactionEntity` ledger entries with `FetchType.LAZY` and bidirectional consistency helpers.
 
