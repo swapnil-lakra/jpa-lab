@@ -4,7 +4,7 @@ A progressive, hands-on **Spring Data JPA & Hibernate** engineering lab backed b
 
 Instead of treating persistence as a black box, each milestone in this repository isolates a core JPA concept, verifies the exact Hibernate SQL output, and enforces clean Entity–DTO boundaries.
 
-## Current Architecture (Completed through Step 4)
+## Current Architecture (Completed through Step 5)
 
 ```text
 HTTP Client (JSON)
@@ -43,6 +43,8 @@ HTTP Client (JSON)
 
 - **Hibernate SQL Observability:** Configured with `spring.jpa.show-sql=true` and `hibernate.format_sql=true` to inspect `INSERT`, `SELECT`, ( `WHERE`, `ORDER BY`, `UPPER(...) LIKE ...`, `COALESCE(SUM(...))`), dirty-checking `UPDATE`, and `DELETE` queries directly in logs.
 
+- **Bidirectional Relational Modeling (`@OneToMany` & `@ManyToOne`):** Modeled `TransactionEntity` (`@ManyToOne(fetch = FetchType.LAZY)`, `account_id` foreign key, `TransactionType` enum) linked to `AccountEntity` (`@OneToMany(mappedBy = "account", fetch = FetchType.LAZY)`) with `addTransaction`/`removeTransaction` consistency helpers and verified that `GET /api/accounts/{id}` does not trigger `transactions` SQL queries unless the collection is accessed.
+
 ## Tech Stack
 - **Language:** Java 21
 
@@ -72,11 +74,16 @@ jpa-step-lab/
     │   │               ├── dto/
     │   │               │   ├── AccountResponse.java
     │   │               │   ├── CreateAccountRequest.java
+    │   │               │   ├── CreateTransactionRequest.java
+    │   │               │   ├── TransactionResponse.java
     │   │               │   └── UpdateAccountRequest.java
     │   │               ├── model/
-    │   │               │   └── AccountEntity.java
+    │   │               │   ├── AccountEntity.java
+    │   │               │   ├── TransactionEntity.java
+    │   │               │   └── TransactionType.java
     │   │               ├── repository/
-    │   │               │   └── AccountRepository.java
+    │   │               │   ├── AccountRepository.java
+    │   │               │   └── TransactionRepository.java
     │   │               └── service/
     │   │                   └── AccountService.java
     │   └── resources/
@@ -112,8 +119,10 @@ docker run -d \
 | Method | Endpoint | Description | Request Body | Response Codes |
 |--------|----------|-------------|--------------|----------------|
 | `POST` | `/api/accounts` | Create a new bank account | `CreateAccountRequest` | `201 Created` (`Location` header) / `400 Bad Request` |
+| `POST` | `/api/accounts/{id}/transactions` | Record a `CREDIT` or `DEBIT` transaction and update balance | `CreateTransactionRequest` | `201 Created` / `400 Bad Request` / `404 Not Found` |
 | `GET` | `/api/accounts` | Retrieve all accounts | — | `200 OK` |
 | `GET` | `/api/accounts/{id}` | Retrieve account by ID | — | `200 OK` / `404 Not Found` |
+| `GET` | `/api/accounts/{id}/transactions` | List transactions for an account ordered by `createdAt` desc | — | `200 OK` / `404 Not Found` |
 | `GET` | `/api/accounts/by-email` | Case-insensitive lookup by email (`findByEmailIgnoreCase`) | `?email=...` | `200 OK` / `400 Bad Request` / `404 Not Found` |
 | `GET` | `/api/accounts/high-balance` | Active accounts with balance `>= minRupees`, sorted descending | `?minRupees=1000`  | `200 OK`  |
 | `GET` | `/api/accounts/search`  | Case-insensitive holder name substring search | `?name=...` | `200 OK` / `400 Bad Request` |
@@ -156,6 +165,18 @@ curl -i http://localhost:8080/api/accounts
 # Fetch account by ID
 curl -i http://localhost:8080/api/accounts/1
 
+# Record CREDIT and DEBIT transactions for account 1
+curl -i -X POST http://localhost:8080/api/accounts/1/transactions \
+  -H "Content-Type: application/json" \
+  -d '{"type":"CREDIT","amountRupees":500,"description":"Salary credit"}'
+
+curl -i -X POST http://localhost:8080/api/accounts/1/transactions \
+  -H "Content-Type: application/json" \
+  -d '{"type":"DEBIT","amountRupees":200,"description":"Grocery spend"}'
+
+# Fetch account transactions
+curl -i http://localhost:8080/api/accounts/1/transactions
+
 # Update account (triggers Hibernate dirty-checking UPDATE)
 curl -i -X PUT http://localhost:8080/api/accounts/1 \
   -H "Content-Type: application/json" \
@@ -174,7 +195,7 @@ curl -i -X DELETE http://localhost:8080/api/accounts/1
 
 - [x] **Step 4 — Custom** `@Query` **(JPQL & Native SQL):** Implemented named-parameter JPQL filtering (`searchAccounts`) and native PostgreSQL balance aggregation (`sumBalancePaiseByActiveNative` with `COALESCE`), exposed via `/filter` and `/summary/total-balance` endpoints.
 
-- [ ] **Step 5 — Entity Relationships (**`@OneToMany` **&** `@ManyToOne`**):** Modeling `TransactionEntity` ledger entries with `FetchType.LAZY` and bidirectional consistency helpers.
+- [x] **Step 5 — Entity Relationships (**`@OneToMany` **&** `@ManyToOne`**):** Modeled `TransactionEntity` ledger entries with `FetchType.LAZY`, `account_id` foreign key mapping, bidirectional sync helpers, and `/api/accounts/{id}/transactions` endpoints.
 
 - [ ] **Step 6 —** `@Transactional` **& Rollback Semantics:** Atomic multi-step ledger transfers, `readOnly = true` optimizations, and unchecked exception rollback verification.
 
