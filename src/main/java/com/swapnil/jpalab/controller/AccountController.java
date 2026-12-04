@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.swapnil.jpalab.dto.AccountResponse;
 import com.swapnil.jpalab.dto.CreateAccountRequest;
+import com.swapnil.jpalab.dto.CreateTransactionRequest;
+import com.swapnil.jpalab.dto.TransactionResponse;
 import com.swapnil.jpalab.dto.UpdateAccountRequest;
 import com.swapnil.jpalab.service.AccountService;
 
@@ -46,6 +48,23 @@ public class AccountController {
        
     }
 
+    @PostMapping("/{id}/transactions")
+    public ResponseEntity<TransactionResponse> createTransactions(
+        @PathVariable Long id,
+        @RequestBody CreateTransactionRequest request){
+            if(request == null 
+               || request.type() == null
+               || request.amountRupees() <= 0
+               || request.description() == null || request.description().isBlank()){
+        return ResponseEntity.badRequest().build();
+        }
+
+        return accountService.recordTransaction(id, request)
+               .map(res -> ResponseEntity.created(URI.create("/api/accounts/"+id+"/transactions")).body(res))
+               .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+    
+
     @GetMapping 
     public ResponseEntity<List<AccountResponse>> getAll(){
         return ResponseEntity.ok(accountService.getAllAccounts());
@@ -56,6 +75,14 @@ public class AccountController {
         return accountService.getAccountById(id)
                .map(ResponseEntity::ok)
                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/{id}/transactions")
+    public ResponseEntity<List<TransactionResponse>> getTransactions(@PathVariable Long id){
+        if(accountService.getAccountById(id).isEmpty()){
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(accountService.getTransactionsByAccountId(id));
     }
 
     @GetMapping("/by-email")

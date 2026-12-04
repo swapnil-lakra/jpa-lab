@@ -8,16 +8,25 @@ import org.springframework.stereotype.Service;
 
 import com.swapnil.jpalab.dto.AccountResponse;
 import com.swapnil.jpalab.dto.CreateAccountRequest;
+import com.swapnil.jpalab.dto.CreateTransactionRequest;
+import com.swapnil.jpalab.dto.TransactionResponse;
 import com.swapnil.jpalab.dto.UpdateAccountRequest;
 import com.swapnil.jpalab.model.AccountEntity;
+import com.swapnil.jpalab.model.TransactionEntity;
+import com.swapnil.jpalab.model.TransactionType;
 import com.swapnil.jpalab.repository.AccountRepository;
+import com.swapnil.jpalab.repository.TransactionRepository;
 
 @Service 
 public class AccountService {
     private final AccountRepository accountRepository;
+    private final TransactionRepository transactionRepository;
 
-    public AccountService(AccountRepository accountRepository){
+    public AccountService(
+        AccountRepository accountRepository, 
+        TransactionRepository transactionRepository){
         this.accountRepository = accountRepository;
+        this.transactionRepository = transactionRepository;
     }
 
     public AccountResponse createAccount(CreateAccountRequest request){
@@ -47,6 +56,12 @@ public class AccountService {
     public Optional<AccountResponse> getAccountById(Long id){
         return accountRepository.findById(id)
                .map(AccountResponse::fromEntity);
+    }
+
+    public List<TransactionResponse> getTransactionsByAccountId(Long accountId){
+        return transactionRepository.findByAccountIdOrderByCreatedAtDesc(accountId).stream()
+               .map(TransactionResponse::fromEntity)
+               .toList();
     }
 
     public Optional<AccountResponse> findByEmail(String email){
@@ -93,6 +108,31 @@ public class AccountService {
                 return AccountResponse.fromEntity(saved);
                });
     }
+
+    public Optional<TransactionResponse> recordTransaction(
+        Long accountId,
+        CreateTransactionRequest request){
+            return accountRepository.findById(accountId).map(account -> {
+                long amountPaise = Math.max(0L, request.amountRupees()) * 100L;
+                long updatedBalance = request.type() == TransactionType.DEBIT
+                     ? Math.max(0L, account.getBalancePaise() - amountPaise)
+                     : account.getBalancePaise() + amountPaise;
+
+                account.setBalancePaise(updatedBalance);
+
+                TransactionEntity tx = new TransactionEntity(
+                    request.type(), 
+                    amountPaise,
+                    request.description().trim(), 
+                    Instant.now());
+                
+                account.addTransaction(tx);
+
+                TransactionEntity savedTx = transactionRepository.save(tx);
+                accountRepository.save(account);
+                return TransactionResponse.fromEntity(savedTx);
+            });
+    }
     
     public boolean deleteAccount(Long id){
         if(!accountRepository.existsById(id)){
@@ -101,4 +141,5 @@ public class AccountService {
         accountRepository.deleteById(id);
         return true;
     }
+    
 }
