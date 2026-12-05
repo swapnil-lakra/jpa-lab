@@ -4,7 +4,7 @@ A progressive, hands-on **Spring Data JPA & Hibernate** engineering lab backed b
 
 Instead of treating persistence as a black box, each milestone in this repository isolates a core JPA concept, verifies the exact Hibernate SQL output, and enforces clean Entity–DTO boundaries.
 
-## Current Architecture (Completed through Step 5)
+## Current Architecture (Completed through Step 6)
 
 ```text
 HTTP Client (JSON)
@@ -45,6 +45,8 @@ HTTP Client (JSON)
 
 - **Bidirectional Relational Modeling (`@OneToMany` & `@ManyToOne`):** Modeled `TransactionEntity` (`@ManyToOne(fetch = FetchType.LAZY)`, `account_id` foreign key, `TransactionType` enum) linked to `AccountEntity` (`@OneToMany(mappedBy = "account", fetch = FetchType.LAZY)`) with `addTransaction`/`removeTransaction` consistency helpers and verified that `GET /api/accounts/{id}` does not trigger `transactions` SQL queries unless the collection is accessed.
 
+- **Transactional Boundaries, Dirty Checking & Rollback Safety (`@Transactional`):** Wrapped multi-step fund transfers (`transferFund`) in `@Transactional` to enforce atomic balance updates (`sender` and `receiver`) alongside `DEBIT`/`CREDIT` ledger entry creation with automatic rollback on unchecked exceptions (`IllegalArgumentException` / `IllegalStateException`), relied on Hibernate persistence-context dirty checking for managed entity updates, and applied `@Transactional(readOnly = true)` on read queries.
+
 ## Tech Stack
 - **Language:** Java 21
 
@@ -76,6 +78,8 @@ jpa-step-lab/
     │   │               │   ├── CreateAccountRequest.java
     │   │               │   ├── CreateTransactionRequest.java
     │   │               │   ├── TransactionResponse.java
+    │   │               │   ├── TransferRequest.java
+    │   │               │   ├── TransferResponse.java
     │   │               │   └── UpdateAccountRequest.java
     │   │               ├── model/
     │   │               │   ├── AccountEntity.java
@@ -120,6 +124,7 @@ docker run -d \
 |--------|----------|-------------|--------------|----------------|
 | `POST` | `/api/accounts` | Create a new bank account | `CreateAccountRequest` | `201 Created` (`Location` header) / `400 Bad Request` |
 | `POST` | `/api/accounts/{id}/transactions` | Record a `CREDIT` or `DEBIT` transaction and update balance | `CreateTransactionRequest` | `201 Created` / `400 Bad Request` / `404 Not Found` |
+| `POST` | `/api/accounts/transfer` | Atomically transfer funds between two active accounts and log ledger entries | `TransferRequest` | `200 OK` / `400 Bad Request` |
 | `GET` | `/api/accounts` | Retrieve all accounts | — | `200 OK` |
 | `GET` | `/api/accounts/{id}` | Retrieve account by ID | — | `200 OK` / `404 Not Found` |
 | `GET` | `/api/accounts/{id}/transactions` | List transactions for an account ordered by `createdAt` desc | — | `200 OK` / `404 Not Found` |
@@ -174,6 +179,16 @@ curl -i -X POST http://localhost:8080/api/accounts/1/transactions \
   -H "Content-Type: application/json" \
   -d '{"type":"DEBIT","amountRupees":200,"description":"Grocery spend"}'
 
+# Atomic transfer between accounts
+curl -i -X POST http://localhost:8080/api/accounts/transfer \
+  -H "Content-Type: application/json" \
+  -d '{"fromAccountId":3,"toAccountId":2,"amountRupees":300,"description":"Peer transfer"}'
+
+# Rollback verification: transfer exceeding sender balance (should fail & roll back)
+curl -i -X POST http://localhost:8080/api/accounts/transfer \
+  -H "Content-Type: application/json" \
+  -d '{"fromAccountId":3,"toAccountId":2,"amountRupees":999999999,"description":"Should rollback"}'
+
 # Fetch account transactions
 curl -i http://localhost:8080/api/accounts/1/transactions
 
@@ -197,7 +212,7 @@ curl -i -X DELETE http://localhost:8080/api/accounts/1
 
 - [x] **Step 5 — Entity Relationships (**`@OneToMany` **&** `@ManyToOne`**):** Modeled `TransactionEntity` ledger entries with `FetchType.LAZY`, `account_id` foreign key mapping, bidirectional sync helpers, and `/api/accounts/{id}/transactions` endpoints.
 
-- [ ] **Step 6 —** `@Transactional` **& Rollback Semantics:** Atomic multi-step ledger transfers, `readOnly = true` optimizations, and unchecked exception rollback verification.
+- [x] **Step 6 —** `@Transactional` **& Rollback Semantics:** Implemented atomic fund transfers with `@Transactional`, dirty-checking persistence, bidirectional association guards, `readOnly = true` read queries, and rollback verification.
 
 - [ ] **Step 7 — Lazy Loading & N+1 Query Optimization:** Reproducing `1 + N` query bottlenecks in logs and resolving them with `JOIN FETCH`, `@EntityGraph`, and batch fetching.
 
