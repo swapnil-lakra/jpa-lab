@@ -4,6 +4,8 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +21,8 @@ import com.swapnil.jpalab.dto.AccountResponse;
 import com.swapnil.jpalab.dto.CreateAccountRequest;
 import com.swapnil.jpalab.dto.CreateTransactionRequest;
 import com.swapnil.jpalab.dto.TransactionResponse;
+import com.swapnil.jpalab.dto.TransferRequest;
+import com.swapnil.jpalab.dto.TransferResponse;
 import com.swapnil.jpalab.dto.UpdateAccountRequest;
 import com.swapnil.jpalab.service.AccountService;
 
@@ -45,8 +49,28 @@ public class AccountController {
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(ex.getMessage());
         }
-       
     }
+
+    @PostMapping("/transfer")
+    public ResponseEntity<?> transfer(@RequestBody TransferRequest request){
+        if(request == null
+           || request.fromAccountId() == null
+           || request.toAccountId() == null
+           || request.amountRupees() <= 0
+           || request.description() == null || request.description().isBlank()){
+           return ResponseEntity.badRequest().build();
+        }
+
+        try {
+            TransferResponse response = accountService.transferFund(request);
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return ResponseEntity.badRequest().body(ex.getMessage());
+        } catch (DataIntegrityViolationException ex){
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                   .body("Transaction failed due to data integrity constraint");
+        }
+    } 
 
     @PostMapping("/{id}/transactions")
     public ResponseEntity<TransactionResponse> createTransactions(

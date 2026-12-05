@@ -59,8 +59,13 @@ public class AccountEntity {
     }
 
     public void addTransaction(TransactionEntity tx){
+        if(tx == null){
+            return;
+        }
         transactions.add(tx);
-        tx.setAccount(this);
+        if(tx.getAccount() != this){
+            tx.setAccount(this);
+        }
     }
 
     public void removeTransactions(TransactionEntity tx){

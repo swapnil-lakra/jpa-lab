@@ -5,11 +5,14 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.swapnil.jpalab.dto.AccountResponse;
 import com.swapnil.jpalab.dto.CreateAccountRequest;
 import com.swapnil.jpalab.dto.CreateTransactionRequest;
 import com.swapnil.jpalab.dto.TransactionResponse;
+import com.swapnil.jpalab.dto.TransferRequest;
+import com.swapnil.jpalab.dto.TransferResponse;
 import com.swapnil.jpalab.dto.UpdateAccountRequest;
 import com.swapnil.jpalab.model.AccountEntity;
 import com.swapnil.jpalab.model.TransactionEntity;
@@ -47,15 +50,81 @@ public class AccountService {
         return AccountResponse.fromEntity(saved);
     }
 
+    @Transactional(readOnly = true) 
     public List<AccountResponse> getAllAccounts(){
         return accountRepository.findAll().stream()
                .map(AccountResponse::fromEntity)
                .toList();
     }
 
+    @Transactional(readOnly = true)
     public Optional<AccountResponse> getAccountById(Long id){
         return accountRepository.findById(id)
                .map(AccountResponse::fromEntity);
+    }
+
+    @Transactional 
+    public TransferResponse transferFund(TransferRequest request){
+        if(request.fromAccountId().equals(request.toAccountId())){
+            throw new IllegalArgumentException("Source and destination accounts must be different");
+        }
+
+        long amountPaise = request.amountRupees() * 100L;
+
+        AccountEntity sender = accountRepository.findById(request.fromAccountId())
+                               .orElseThrow(() -> new IllegalArgumentException(
+                                "Sender account not found: " + request.fromAccountId()
+                               ));
+        
+        AccountEntity receiver = accountRepository.findById(request.toAccountId())
+                                 .orElseThrow(() -> new IllegalArgumentException(
+                                    "Receiver account not found: " + request.toAccountId()
+                                 ));
+        if(sender == null || receiver == null){
+            throw new IllegalArgumentException("Sender or receiver account not found");
+        }
+
+        if(!sender.isActive() || !receiver.isActive()){
+            throw new IllegalArgumentException("Both sender and receiver accounts must be active");
+        }
+
+        if(sender.getBalancePaise() < amountPaise){
+            throw new IllegalArgumentException("Insufficient balance in sender account");
+        }
+
+        sender.setBalancePaise(sender.getBalancePaise() - amountPaise);
+        receiver.setBalancePaise(receiver.getBalancePaise() + amountPaise);
+
+        String cleanDesc = request.description().trim();
+        TransactionEntity debitTx = new TransactionEntity(
+            TransactionType.DEBIT,
+            amountPaise,
+            cleanDesc,
+            Instant.now());
+        debitTx.setAccount(sender);
+        sender.addTransaction(debitTx);
+
+        TransactionEntity creditTx = new TransactionEntity(
+            TransactionType.CREDIT,
+            amountPaise,
+            cleanDesc, 
+            Instant.now());
+        creditTx.setAccount(receiver);
+        receiver.addTransaction(creditTx);
+
+        //accountRepository.save(sender);
+        //accountRepository.save(receiver);
+        transactionRepository.save(debitTx);
+        transactionRepository.save(creditTx);
+
+        return new TransferResponse(
+            sender.getId(),
+            receiver.getId(),
+            request.amountRupees(),
+            amountPaise,
+            sender.getBalancePaise() / 100L,
+            receiver.getBalancePaise() / 100L,
+            cleanDesc);
     }
 
     public List<TransactionResponse> getTransactionsByAccountId(Long accountId){

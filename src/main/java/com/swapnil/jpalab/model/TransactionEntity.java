@@ -60,7 +60,7 @@ public class TransactionEntity {
         return account;
     }
 
-    void setAccount(AccountEntity account){
+    public void setAccount(AccountEntity account){
         this.account = account;
     }
 
