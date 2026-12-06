@@ -4,7 +4,7 @@ A progressive, hands-on **Spring Data JPA & Hibernate** engineering lab backed b
 
 Instead of treating persistence as a black box, each milestone in this repository isolates a core JPA concept, verifies the exact Hibernate SQL output, and enforces clean Entity–DTO boundaries.
 
-## Current Architecture (Completed through Step 6)
+## Current Architecture (Completed through Step 7)
 
 ```text
 HTTP Client (JSON)
@@ -47,6 +47,8 @@ HTTP Client (JSON)
 
 - **Transactional Boundaries, Dirty Checking & Rollback Safety (`@Transactional`):** Wrapped multi-step fund transfers (`transferFund`) in `@Transactional` to enforce atomic balance updates (`sender` and `receiver`) alongside `DEBIT`/`CREDIT` ledger entry creation with automatic rollback on unchecked exceptions (`IllegalArgumentException` / `IllegalStateException`), relied on Hibernate persistence-context dirty checking for managed entity updates, and applied `@Transactional(readOnly = true)` on read queries.
 
+- **N+1 Query Diagnosis & `LEFT JOIN FETCH` Optimization:** Reproduced `1 + N` SQL query patterns when loading accounts and accessing lazy `transactions` collections under `@Transactional(readOnly = true)`, and eliminated extra round-trips using a `DISTINCT LEFT JOIN FETCH` query (`findAllWithTransactions`) while preserving zero-transaction accounts and inspecting query execution in logs.
+
 ## Tech Stack
 - **Language:** Java 21
 
@@ -75,6 +77,7 @@ jpa-step-lab/
     │   │               │   └── AccountController.java
     │   │               ├── dto/
     │   │               │   ├── AccountResponse.java
+    │   │               │   ├── AccountTransactionsSummaryResponse.java
     │   │               │   ├── CreateAccountRequest.java
     │   │               │   ├── CreateTransactionRequest.java
     │   │               │   ├── TransactionResponse.java
@@ -128,6 +131,8 @@ docker run -d \
 | `GET` | `/api/accounts` | Retrieve all accounts | — | `200 OK` |
 | `GET` | `/api/accounts/{id}` | Retrieve account by ID | — | `200 OK` / `404 Not Found` |
 | `GET` | `/api/accounts/{id}/transactions` | List transactions for an account ordered by `createdAt` desc | — | `200 OK` / `404 Not Found` |
+| `GET` | `/api/accounts/with-transactions/n-plus-one` | Fetch accounts and lazy transactions via standard queries to observe `1 + N` SQL logs | — | `200 OK` |
+| `GET` | `/api/accounts/with-transactions/join-fetch` | Fetch accounts and transactions in a single `LEFT JOIN FETCH` query | — | `200 OK` |
 | `GET` | `/api/accounts/by-email` | Case-insensitive lookup by email (`findByEmailIgnoreCase`) | `?email=...` | `200 OK` / `400 Bad Request` / `404 Not Found` |
 | `GET` | `/api/accounts/high-balance` | Active accounts with balance `>= minRupees`, sorted descending | `?minRupees=1000`  | `200 OK`  |
 | `GET` | `/api/accounts/search`  | Case-insensitive holder name substring search | `?name=...` | `200 OK` / `400 Bad Request` |
@@ -192,6 +197,10 @@ curl -i -X POST http://localhost:8080/api/accounts/transfer \
 # Fetch account transactions
 curl -i http://localhost:8080/api/accounts/1/transactions
 
+# Compare N+1 query pattern vs single LEFT JOIN FETCH query in SQL logs
+curl -i http://localhost:8080/api/accounts/with-transactions/n-plus-one
+curl -i http://localhost:8080/api/accounts/with-transactions/join-fetch
+
 # Update account (triggers Hibernate dirty-checking UPDATE)
 curl -i -X PUT http://localhost:8080/api/accounts/1 \
   -H "Content-Type: application/json" \
@@ -214,7 +223,7 @@ curl -i -X DELETE http://localhost:8080/api/accounts/1
 
 - [x] **Step 6 —** `@Transactional` **& Rollback Semantics:** Implemented atomic fund transfers with `@Transactional`, dirty-checking persistence, bidirectional association guards, `readOnly = true` read queries, and rollback verification.
 
-- [ ] **Step 7 — Lazy Loading & N+1 Query Optimization:** Reproducing `1 + N` query bottlenecks in logs and resolving them with `JOIN FETCH`, `@EntityGraph`, and batch fetching.
+- [x] **Step 7 — Lazy Loading & N+1 Query Optimization:** Reproduced `1 + N` query bottlenecks in logs and optimized loading with `DISTINCT LEFT JOIN FETCH` and read-only transactional boundaries.
 
 ## License
 This project is licensed under the [MIT License](LICENSE).
