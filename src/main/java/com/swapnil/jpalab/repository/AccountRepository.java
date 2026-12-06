@@ -35,4 +35,7 @@ public interface AccountRepository extends JpaRepository<AccountEntity, Long> {
         WHERE active = :active
     """,nativeQuery = true)
     long sumBalancePaiseByActiveNative(@Param("active") boolean active);
+
+    @Query("SELECT DISTINCT a FROM AccountEntity a LEFT JOIN FETCH a.transactions ORDER BY a.id asc")
+    List<AccountEntity> findAllWithTransactions();
 }

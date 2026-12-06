@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.swapnil.jpalab.dto.AccountResponse;
+import com.swapnil.jpalab.dto.AccountTransactionsSummaryResponse;
 import com.swapnil.jpalab.dto.CreateAccountRequest;
 import com.swapnil.jpalab.dto.CreateTransactionRequest;
 import com.swapnil.jpalab.dto.TransactionResponse;
@@ -107,6 +108,16 @@ public class AccountController {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(accountService.getTransactionsByAccountId(id));
+    }
+
+    @GetMapping("/with-transactions/n-plus-one")
+    public List<AccountTransactionsSummaryResponse> getAccountsWithTransactionsNPlusOne(){
+        return accountService.getAllAccountsWithTransactionsNPlusOne();
+    }
+    
+    @GetMapping("/with-transactions/join-fetch")
+    public List<AccountTransactionsSummaryResponse> getAccountsWithTransactionsJoinFetch(){
+        return accountService.getAllAccountsWithTransactionsJoinFetch();
     }
 
     @GetMapping("/by-email")

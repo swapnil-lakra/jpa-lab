@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.swapnil.jpalab.dto.AccountResponse;
+import com.swapnil.jpalab.dto.AccountTransactionsSummaryResponse;
 import com.swapnil.jpalab.dto.CreateAccountRequest;
 import com.swapnil.jpalab.dto.CreateTransactionRequest;
 import com.swapnil.jpalab.dto.TransactionResponse;
@@ -54,6 +55,22 @@ public class AccountService {
     public List<AccountResponse> getAllAccounts(){
         return accountRepository.findAll().stream()
                .map(AccountResponse::fromEntity)
+               .toList();
+    }
+
+    // 1. N+1 Baseline: 1 query for accounts + 1 query per account for transactions
+    @Transactional(readOnly = true)
+    public List<AccountTransactionsSummaryResponse> getAllAccountsWithTransactionsNPlusOne(){
+        return accountRepository.findAll().stream()
+               .map(this::toSummaryResponse)
+               .toList();
+    }
+    
+    // 2. Optimized: Single LEFT JOIN FETCH query for accounts + transactions
+    @Transactional(readOnly = true)
+    public List<AccountTransactionsSummaryResponse> getAllAccountsWithTransactionsJoinFetch(){
+        return accountRepository.findAllWithTransactions().stream()
+               .map(this::toSummaryResponse)
                .toList();
     }
 
@@ -209,6 +226,18 @@ public class AccountService {
         }
         accountRepository.deleteById(id);
         return true;
+    }
+
+    private AccountTransactionsSummaryResponse toSummaryResponse(AccountEntity account){
+        List<TransactionResponse> txList = account.getTransactions().stream()
+            .map(TransactionResponse::fromEntity)
+            .toList();
+        return new AccountTransactionsSummaryResponse(
+            account.getId(),
+            account.getHolderName(),
+            account.getBalancePaise() / 100L,
+            txList.size(),
+            txList);
     }
     
 }
