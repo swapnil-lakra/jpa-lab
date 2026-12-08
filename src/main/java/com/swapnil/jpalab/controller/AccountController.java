@@ -27,6 +27,8 @@ import com.swapnil.jpalab.dto.TransferResponse;
 import com.swapnil.jpalab.dto.UpdateAccountRequest;
 import com.swapnil.jpalab.service.AccountService;
 
+import jakarta.validation.Valid;
+
 @RestController
 @RequestMapping("/api/accounts")  
 public class AccountController {
@@ -37,40 +39,16 @@ public class AccountController {
     }
 
     @PostMapping
-    public ResponseEntity<?> create(@RequestBody CreateAccountRequest request){
-        if(isInvalidCreate(request)){
-            return ResponseEntity.badRequest().build();
-        }
-
-        try {
-            AccountResponse created = accountService
-                                  .createAccount(request);
-            return ResponseEntity.created(URI.create("/api/accounts/"+created.id()))
-               .body(created);
-        } catch (IllegalArgumentException ex) {
-            return ResponseEntity.badRequest().body(ex.getMessage());
-        }
+    public ResponseEntity<AccountResponse> createAccount(@Valid @RequestBody CreateAccountRequest request){
+        AccountResponse created = accountService.createAccount(request);
+        URI location = URI.create("/api/accounts/" + created.id());
+        return ResponseEntity.created(location).body(created);
     }
 
     @PostMapping("/transfer")
-    public ResponseEntity<?> transfer(@RequestBody TransferRequest request){
-        if(request == null
-           || request.fromAccountId() == null
-           || request.toAccountId() == null
-           || request.amountRupees() <= 0
-           || request.description() == null || request.description().isBlank()){
-           return ResponseEntity.badRequest().build();
-        }
-
-        try {
-            TransferResponse response = accountService.transferFund(request);
-            return ResponseEntity.ok(response);
-        } catch (IllegalArgumentException | IllegalStateException ex) {
-            return ResponseEntity.badRequest().body(ex.getMessage());
-        } catch (DataIntegrityViolationException ex){
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                   .body("Transaction failed due to data integrity constraint");
-        }
+    public ResponseEntity<?> transfer(@Valid @RequestBody TransferRequest request){
+        TransferResponse response = accountService.transferFund(request);
+        return ResponseEntity.ok(response);
     } 
 
     @PostMapping("/{id}/transactions")
