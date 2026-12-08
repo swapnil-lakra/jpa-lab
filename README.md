@@ -4,7 +4,7 @@ A progressive, hands-on **Spring Data JPA & Hibernate** engineering lab backed b
 
 Instead of treating persistence as a black box, each milestone in this repository isolates a core JPA concept, verifies the exact Hibernate SQL output, and enforces clean Entity–DTO boundaries.
 
-## Current Architecture (Completed through Step 7)
+## Current Architecture (Completed through Step 7 + Validation & Exception Handling)
 
 ```text
 HTTP Client (JSON)
@@ -49,6 +49,8 @@ HTTP Client (JSON)
 
 - **N+1 Query Diagnosis & `LEFT JOIN FETCH` Optimization:** Reproduced `1 + N` SQL query patterns when loading accounts and accessing lazy `transactions` collections under `@Transactional(readOnly = true)`, and eliminated extra round-trips using a `DISTINCT LEFT JOIN FETCH` query (`findAllWithTransactions`) while preserving zero-transaction accounts and inspecting query execution in logs.
 
+- **Request Validation & Centralized Exception Handling (`@Valid`, `@NotNull`, `@RestControllerAdvice`):** Enforced Jakarta Bean Validation constraints (`@NotNull`, `@NotBlank`, `@Positive`, `@Email`) on incoming request DTOs via `@Valid` in `AccountController`, and centralized validation (`MethodArgumentNotValidException`), malformed JSON (`HttpMessageNotReadableException`), domain/business errors (`IllegalArgumentException` / `IllegalStateException`), and database integrity conflicts (`DataIntegrityViolationException`) inside `GlobalExceptionHandler` using a consistent `ApiErrorResponse` contract.
+
 ## Tech Stack
 - **Language:** Java 21
 
@@ -84,6 +86,9 @@ jpa-step-lab/
     │   │               │   ├── TransferRequest.java
     │   │               │   ├── TransferResponse.java
     │   │               │   └── UpdateAccountRequest.java
+    │   │               ├── exception/
+    │   │               │   ├── ApiErrorResponse.java
+    │   │               │   └── GlobalExceptionHandler.java
     │   │               ├── model/
     │   │               │   ├── AccountEntity.java
     │   │               │   ├── TransactionEntity.java
@@ -201,6 +206,16 @@ curl -i http://localhost:8080/api/accounts/1/transactions
 curl -i http://localhost:8080/api/accounts/with-transactions/n-plus-one
 curl -i http://localhost:8080/api/accounts/with-transactions/join-fetch
 
+# Trigger bean validation errors (400 Bad Request with field-level validationErrors)
+curl -i -X POST http://localhost:8080/api/accounts/transfer \
+  -H "Content-Type: application/json" \
+  -d '{"fromAccountId":null,"toAccountId":2,"amountRupees":-50,"description":""}'
+
+# Trigger malformed JSON handling (400 Bad Request via ApiErrorResponse)
+curl -i -X POST http://localhost:8080/api/accounts/transfer \
+  -H "Content-Type: application/json" \
+  -d '{"fromAccountId": 2, "toAccountId": 3'
+
 # Update account (triggers Hibernate dirty-checking UPDATE)
 curl -i -X PUT http://localhost:8080/api/accounts/1 \
   -H "Content-Type: application/json" \
@@ -224,6 +239,8 @@ curl -i -X DELETE http://localhost:8080/api/accounts/1
 - [x] **Step 6 —** `@Transactional` **& Rollback Semantics:** Implemented atomic fund transfers with `@Transactional`, dirty-checking persistence, bidirectional association guards, `readOnly = true` read queries, and rollback verification.
 
 - [x] **Step 7 — Lazy Loading & N+1 Query Optimization:** Reproduced `1 + N` query bottlenecks in logs and optimized loading with `DISTINCT LEFT JOIN FETCH` and read-only transactional boundaries.
+
+- [x] **Validation & Global Exception Handling (`@Valid`, `@NotNull`, `@ControllerAdvice`, `@ExceptionHandler`):** Added `spring-boot-starter-validation`, DTO constraints, `@Valid` controller enforcement, and `@RestControllerAdvice` (`GlobalExceptionHandler` + `ApiErrorResponse`) for consistent HTTP error responses.
 
 ## License
 This project is licensed under the [MIT License](LICENSE).
