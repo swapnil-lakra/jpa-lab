@@ -4,7 +4,7 @@ A progressive, hands-on **Spring Data JPA & Hibernate** engineering lab backed b
 
 Instead of treating persistence as a black box, each milestone in this repository isolates a core JPA concept, verifies the exact Hibernate SQL output, and enforces clean Entity–DTO boundaries.
 
-## Current Architecture (Completed through Step 7 + Validation & Exception Handling)
+## Current Architecture (Completed through Step 7 + Validation & Configuration Profiles)
 
 ```text
 HTTP Client (JSON)
@@ -50,6 +50,8 @@ HTTP Client (JSON)
 - **N+1 Query Diagnosis & `LEFT JOIN FETCH` Optimization:** Reproduced `1 + N` SQL query patterns when loading accounts and accessing lazy `transactions` collections under `@Transactional(readOnly = true)`, and eliminated extra round-trips using a `DISTINCT LEFT JOIN FETCH` query (`findAllWithTransactions`) while preserving zero-transaction accounts and inspecting query execution in logs.
 
 - **Request Validation & Centralized Exception Handling (`@Valid`, `@NotNull`, `@RestControllerAdvice`):** Enforced Jakarta Bean Validation constraints (`@NotNull`, `@NotBlank`, `@Positive`, `@Email`) on incoming request DTOs via `@Valid` in `AccountController`, and centralized validation (`MethodArgumentNotValidException`), malformed JSON (`HttpMessageNotReadableException`), domain/business errors (`IllegalArgumentException` / `IllegalStateException`), and database integrity conflicts (`DataIntegrityViolationException`) inside `GlobalExceptionHandler` using a consistent `ApiErrorResponse` contract.
+
+- **Externalized YAML Configuration & Environment Profiles (`application.yml`, `dev` / `prod`):** Migrated configuration to multi-document `application.yml` with `dev` and `prod` profiles, environment-variable placeholders (`SPRING_PROFILES_ACTIVE`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `SERVER_PORT`), `open-in-view: false`, verbose SQL logging in `dev`, and fail-fast `ddl-auto: validate` with quiet logging in `prod`.
 
 ## Tech Stack
 - **Language:** Java 21
@@ -99,7 +101,9 @@ jpa-step-lab/
     │   │               └── service/
     │   │                   └── AccountService.java
     │   └── resources/
-    │       └── application.properties
+    │       ├── application.properties
+    │       └── application.yml
+    │         
     └── test/
         └── java/
             └── com/
@@ -124,6 +128,17 @@ docker run -d \
 
 ### 2. Run the Spring Boot Application
 ```bash
+# Run with default (dev) profile — verbose SQL logging enabled
+./mvnw spring-boot:run
+
+# Run with prod profile and explicit environment variables
+SPRING_PROFILES_ACTIVE=prod \
+DB_HOST=localhost \
+DB_PORT=5432 \
+DB_NAME=jpalab \
+DB_USERNAME=jpalab_user \
+DB_PASSWORD=jpalab_pass \
+SERVER_PORT=8080 \
 ./mvnw spring-boot:run
 ```
 
@@ -241,6 +256,8 @@ curl -i -X DELETE http://localhost:8080/api/accounts/1
 - [x] **Step 7 — Lazy Loading & N+1 Query Optimization:** Reproduced `1 + N` query bottlenecks in logs and optimized loading with `DISTINCT LEFT JOIN FETCH` and read-only transactional boundaries.
 
 - [x] **Validation & Global Exception Handling (`@Valid`, `@NotNull`, `@ControllerAdvice`, `@ExceptionHandler`):** Added `spring-boot-starter-validation`, DTO constraints, `@Valid` controller enforcement, and `@RestControllerAdvice` (`GlobalExceptionHandler` + `ApiErrorResponse`) for consistent HTTP error responses.
+
+- [x] **Configuration (`application.yml`, `dev` / `prod` Profiles & Environment Variables):** Structured multi-profile YAML configuration with environment-variable bindings, disabled `open-in-view`, `dev` SQL observability, and strict `prod` defaults (`ddl-auto: validate`).
 
 ## License
 This project is licensed under the [MIT License](LICENSE).
